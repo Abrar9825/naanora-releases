@@ -53,7 +53,14 @@ jobs:
       - name: Build native installer with complete server assets
         working-directory: source
         shell: pwsh
-        run: ./windows/installer/build-local-installer.ps1 -ReleaseVersion $env:RELEASE_VERSION
+        env:
+          ACTIVATION_API_URL: ${{ vars.ACTIVATION_API_URL }}
+          ACTIVATION_PUBLIC_KEY: ${{ vars.ACTIVATION_PUBLIC_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ACTIVATION_API_URL) -or [string]::IsNullOrWhiteSpace($env:ACTIVATION_PUBLIC_KEY) -or -not $env:ACTIVATION_API_URL.StartsWith('https://') -or -not $env:ACTIVATION_PUBLIC_KEY.Contains('BEGIN PUBLIC KEY')) { throw 'Set release repository variables ACTIVATION_API_URL and ACTIVATION_PUBLIC_KEY before publishing activation-enabled installers.' }
+          $config = Join-Path $env:RUNNER_TEMP 'activation-public.json'
+          @{ apiUrl = $env:ACTIVATION_API_URL; publicKey = $env:ACTIVATION_PUBLIC_KEY; development = $false } | ConvertTo-Json | Set-Content $config -Encoding UTF8
+          ./windows/installer/build-local-installer.ps1 -ReleaseVersion $env:RELEASE_VERSION -ActivationConfigFile $config
       - name: Run updater and database safety checks
         working-directory: source
         shell: pwsh
